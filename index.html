@@ -1,0 +1,2512 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TrainScope · LLM Training Time Calculator</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      --ink: #152c32;
+      --muted: #546b72;
+      --line: #dce4e5;
+      --green: #006f5b;
+      --lime: #c0fb81;
+    }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: #f3f6f7;
+      font:
+        14px/1.45 system-ui,
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    header {
+      background: white;
+      border-bottom: 1px solid var(--line);
+    }
+    nav,
+    main {
+      max-width: 1230px;
+      padding: 0 28px;
+      margin: auto;
+    }
+    nav,
+    .row,
+    .title,
+    .tools,
+    .legend,
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    nav {
+      min-height: 70px;
+    }
+    .brand {
+      font-size: 21px;
+      font-weight: 750;
+      letter-spacing: -0.9px;
+      gap: 9px;
+    }
+    .logo {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: #103e3e;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+    }
+    .logo i {
+      height: 13px;
+      width: 4px;
+      background: var(--lime);
+      transform: skew(-20deg);
+      border-radius: 1px;
+    }
+    .logo i:nth-child(2) {
+      height: 21px;
+    }
+    .tools,
+    .legend {
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: start;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+      border: 1px solid #ccd7da;
+      border-radius: 8px;
+      background: white;
+      padding: 9px 11px;
+      min-width: 0;
+    }
+    button,
+    summary,
+    select {
+      cursor: pointer;
+    }
+    button {
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    button:hover {
+      background: #edf5f2;
+    }
+    .primary {
+      color: white;
+      background: var(--green);
+      border-color: var(--green);
+    }
+    .primary:hover {
+      background: #075245;
+    }
+    :focus-visible {
+      outline: 3px solid #39bfa890;
+      outline-offset: 1px;
+    }
+    .title {
+      margin: 28px 0 22px;
+      flex-wrap: wrap;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: clamp(24px, 3vw, 31px);
+      letter-spacing: -1.1px;
+      line-height: 1.2;
+    }
+    h2 {
+      font-size: 17px;
+      letter-spacing: -0.35px;
+    }
+    small,
+    .hint,
+    .legend {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .hint {
+      margin-top: 7px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(352px, 36%) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+    .panel,
+    .hero {
+      border-radius: 16px;
+      background: white;
+      border: 1px solid var(--line);
+      box-shadow: 0 2px 3px #162b3703;
+    }
+    .panel {
+      padding: 21px 23px;
+    }
+    .stack {
+      display: grid;
+      gap: 16px;
+      min-width: 0;
+    }
+    fieldset {
+      border: 0;
+      padding: 0;
+      margin: 0;
+      min-width: 0;
+    }
+    fieldset + fieldset,
+    details {
+      border-top: 1px solid var(--line);
+      margin-top: 20px;
+      padding-top: 18px;
+    }
+    .fields {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 13px 14px;
+      margin-top: 15px;
+    }
+    label {
+      display: grid;
+      align-content: start;
+      gap: 6px;
+      color: #425962;
+      font-weight: 550;
+      font-size: 12.5px;
+    }
+    input,
+    select {
+      width: 100%;
+      font-size: 14px;
+      font-weight: 550;
+      color: var(--ink);
+      height: 40px;
+    }
+    .wide {
+      grid-column: 1/-1;
+    }
+    summary {
+      font-weight: 650;
+    }
+    summary::marker {
+      color: var(--green);
+    }
+    .switch {
+      display: flex;
+      gap: 3px;
+      padding: 3px;
+      background: #edf2f2;
+      border-radius: 9px;
+    }
+    .switch button {
+      flex: 1;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      padding: 6px;
+    }
+    .switch [aria-pressed="true"] {
+      background: white;
+      box-shadow: 0 1px 3px #103e3e18;
+      border-color: #dbe4e3;
+      color: var(--green);
+    }
+    .hero {
+      background: #0b3035;
+      color: #fff;
+      padding: 25px 27px 22px;
+      position: relative;
+      overflow: hidden;
+      border: 0;
+    }
+    #lines {
+      position: absolute;
+      right: 0;
+      top: 0;
+      width: 58%;
+      height: 160px;
+      pointer-events: none;
+    }
+    .hero > *:not(canvas) {
+      position: relative;
+    }
+    .hero small {
+      color: #bfd3d4;
+      font-size: 13px;
+    }
+    #duration {
+      font-size: clamp(36px, 4.8vw, 60px);
+      font-weight: 650;
+      letter-spacing: -2px;
+      line-height: 1.2;
+      margin: 5px 0;
+      color: var(--lime);
+    }
+    #breakdown {
+      font-size: 16px;
+      font-weight: 550;
+      margin-bottom: 6px;
+      text-wrap: balance;
+    }
+    #span {
+      color: #d5e5e6;
+      font-size: 13px;
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      border-top: 1px solid #ffffff30;
+      padding-top: 16px;
+      margin-top: 22px;
+      gap: 10px;
+    }
+    .stats strong {
+      display: block;
+      font-size: clamp(16px, 1.8vw, 23px);
+      font-weight: 600;
+      letter-spacing: -0.5px;
+    }
+    .stats > div + div {
+      padding-left: 17px;
+      border-left: 1px solid #ffffff26;
+    }
+    .tag {
+      color: #00634f;
+      background: #e1f6ec;
+      border-radius: 20px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 650;
+    }
+    .warn {
+      color: #874508;
+      background: #fff2dc;
+    }
+    .bad {
+      color: #a6232d;
+      background: #ffe8eb;
+    }
+    #alert {
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-weight: 550;
+    }
+    #track {
+      height: 14px;
+      display: flex;
+      overflow: hidden;
+      margin: 16px 0 12px;
+      border-radius: 6px;
+      background: #e9eeee;
+    }
+    #track i {
+      flex: none;
+      background: #008775;
+    }
+    #track i + i {
+      background: repeating-linear-gradient(120deg, #afc3c4 0 4px, #c7d6d7 4px 7px);
+    }
+    .legend {
+      gap: 9px 18px;
+    }
+    .legend span:before {
+      content: "";
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      margin-right: 6px;
+      background: var(--dot, #008775);
+    }
+    #chart {
+      display: block;
+      width: 100%;
+      height: 222px;
+      touch-action: pan-y;
+    }
+    .plot {
+      position: relative;
+      margin: 14px -6px 0;
+    }
+    #tip {
+      position: absolute;
+      background: #15393f;
+      color: white;
+      font-size: 12px;
+      border-radius: 7px;
+      padding: 8px;
+      pointer-events: none;
+      top: 10px;
+      max-width: 180px;
+    }
+    #facts {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 17px 10px;
+      margin-top: 18px;
+    }
+    #facts b {
+      display: block;
+      font-size: 16px;
+    }
+    #output {
+      min-width: 0;
+    }
+    .scroll {
+      overflow: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      white-space: nowrap;
+      text-align: right;
+    }
+    td,
+    th {
+      padding: 11px 8px;
+      border-bottom: 1px solid var(--line);
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+    }
+    footer {
+      padding: 24px 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    a {
+      color: var(--green);
+    }
+    #notes {
+      margin-top: 16px;
+    }
+    #notes p {
+      margin: 12px 0 0;
+      max-width: 94ch;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 890px) {
+      .layout {
+        grid-template-columns: 325px minmax(0, 1fr);
+        gap: 12px;
+      }
+      .panel,
+      .hero {
+        padding: 16px;
+      }
+      main,
+      nav {
+        padding: 0 14px;
+      }
+      .stats > div + div {
+        padding-left: 7px;
+      }
+      #facts {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .hero small {
+        font-size: 11px;
+      }
+    }
+    @media (max-width: 740px) {
+      .layout {
+        display: flex;
+        flex-direction: column;
+      }
+      .layout > * {
+        width: 100%;
+      }
+      nav {
+        flex-wrap: wrap;
+        padding: 12px 14px;
+      }
+      .brand {
+        font-size: 18px;
+      }
+      button {
+        font-size: 12px;
+        padding: 8px;
+      }
+      .title {
+        margin: 19px 0 14px;
+      }
+      .fields {
+        gap: 11px;
+      }
+      .row {
+        flex-wrap: wrap;
+      }
+      .stats {
+        gap: 3px;
+      }
+      #lines {
+        opacity: 0.55;
+      }
+      .hero {
+        padding: 19px 15px;
+      }
+      .tools {
+        gap: 5px;
+      }
+      #output {
+        scroll-margin: 10px;
+      }
+    }
+    @media (min-width: 741px) {
+      .mobile {
+        display: none;
+      }
+    }
+    @media print {
+      button,
+      nav,
+      .mobile {
+        display: none;
+      }
+      .layout {
+        display: block;
+      }
+      .panel,
+      .hero {
+        break-inside: avoid;
+        margin-bottom: 12px;
+      }
+      * {
+        print-color-adjust: exact;
+      }
+    }
+
+    #phaseBar {
+      display: flex;
+      overflow: hidden;
+      height: 13px;
+      border-radius: 6px;
+      margin: 18px 0 10px;
+    }
+    #phaseBar i {
+      background: #008775;
+    }
+    #phaseBar i + i {
+      background: #df9345;
+    }
+    #phaseBar i:last-child {
+      background: #9caeba;
+    }
+    #metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 15px;
+      margin: 20px 0 14px;
+    }
+    #metrics b {
+      display: block;
+      font-size: 16px;
+      overflow-wrap: anywhere;
+    }
+    #sweepRows {
+      margin: 14px 0;
+    }
+    .sweepRow {
+      display: grid;
+      grid-template-columns: 68px 1fr 104px;
+      gap: 12px;
+      align-items: center;
+      text-align: right;
+      font-size: 13px;
+      padding: 6px 0;
+    }
+    .sweepRow div {
+      background: #eff3f4;
+      border-radius: 4px;
+    }
+    .sweepRow i {
+      display: block;
+      background: #9bcfc1;
+      height: 14px;
+      border-radius: 4px;
+    }
+    .chosen {
+      color: var(--green);
+      font-weight: 700;
+    }
+    .chosen i {
+      background: var(--green);
+    }
+    #mode {
+      margin-top: 12px;
+    }
+    #mode button {
+      min-width: 0;
+      padding: 7px 3px;
+    }
+    #netResults,
+    #sweep {
+      min-width: 0;
+    }
+    #fabric .fields,
+    #parallel .fields {
+      align-items: end;
+    }
+    #inputs:has(#fabric:not([hidden])) .fields {
+      align-items: end;
+    }
+    @media (max-width: 950px) {
+      #metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 480px) {
+      .sweepRow {
+        grid-template-columns: 52px 1fr 81px;
+        gap: 6px;
+        font-size: 12px;
+      }
+      #metrics b {
+        font-size: 14px;
+      }
+    }
+    #modelNote {
+      margin: -5px 0 0;
+      line-height: 1.55;
+    }
+    #catalog {
+      margin: 0;
+      min-width: 0;
+    }
+    #catalog table {
+      font-size: 12px;
+    }
+    #catalog td,
+    #catalog th {
+      padding: 8px 5px;
+    }
+    #catalog button {
+      font-size: 12px;
+      padding: 5px 6px;
+    }
+    #catalog .highlight {
+      background: #e2f5ee;
+    }
+    #catalog td[colspan] {
+      white-space: normal;
+      min-width: 160px;
+    }
+  </style>
+  <header>
+    <nav>
+      <div class="brand">
+        <div class="logo"><i></i><i></i><i></i></div>
+        TrainScope
+      </div>
+      <div class="tools">
+        <button id="reset">Reset</button><button id="load">Load</button
+        ><input id="file" type="file" accept=".json" hidden /><button class="primary" id="save">
+          Export JSON ↓
+        </button>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <div class="title">
+      <h1>LLM Training Time Calculator</h1>
+      <a href="#notes" id="how">How it works</a>
+    </div>
+    <div
+      id="earlyError"
+      class="bad"
+      role="status"
+      hidden
+      style="padding: 12px; border-radius: 10px; margin-bottom: 12px"
+    ></div>
+    <div class="layout">
+      <form class="panel" id="inputs" novalidate>
+        <fieldset>
+          <h2>Calculation mode</h2>
+          <div class="wide switch" id="mode">
+            <button type="button" aria-pressed="true" data-v="plan">Simple</button
+            ><button type="button" aria-pressed="false" data-v="network">Advanced</button
+            ><button type="button" aria-pressed="false" data-v="bench">Measured</button>
+          </div>
+          <p class="hint" id="modeHint"></p>
+          <a class="mobile" href="#output">Jump to results ↓</a>
+        </fieldset>
+        <fieldset>
+          <h2>Model and dataset</h2>
+          <div class="fields">
+            <label class="wide"
+              >Reference model<select id="model">
+                <option value="custom">Custom model</option>
+              </select></label
+            >
+            <div class="wide hint" id="modelNote">
+              <span id="modelInfo"></span>
+              <a id="modelSource" target="_blank" rel="noopener noreferrer">Source ↗</a>
+            </div>
+            <div class="wide switch" id="arch">
+              <button type="button" aria-pressed="true" data-v="dense">Dense</button
+              ><button type="button" aria-pressed="false" data-v="moe">MoE</button>
+            </div>
+            <label
+              >Parameters (B)<input
+                id="params"
+                type="number"
+                value="70"
+                min="0.000001"
+                max="1000000"
+                step="any"
+                required
+            /></label>
+            <label id="expert" hidden
+              >Active per token (B)<input
+                id="active"
+                type="number"
+                value="37"
+                min="0.000001"
+                max="1000000"
+                step="any"
+                required
+            /></label>
+            <label
+              >Tokens per epoch (B)<input
+                id="tokens"
+                type="number"
+                value="1000"
+                min="0.000001"
+                max="10000000"
+                step="any"
+                required
+            /></label>
+            <label
+              >Epochs<input id="epochs" type="number" value="1" min="0.001" max="10000" step="any" required
+            /></label>
+            <label
+              >Compute precision<select id="dtype">
+                <option>BF16</option>
+                <option>FP8</option>
+              </select></label
+            >
+          </div>
+        </fieldset>
+        <fieldset>
+          <h2>Hardware</h2>
+          <div class="fields">
+            <label class="wide">GPU model<select id="gpu"></select></label>
+            <label
+              >GPU count<input id="count" type="number" value="80" min="1" max="1000000" required
+            /></label>
+            <label
+              >GPUs per NVLink domain<input id="nv" type="number" value="8" min="1" max="1000000" required
+            /></label>
+            <label
+              >HBM / GPU (GB)<input
+                id="mem"
+                type="number"
+                min="0.1"
+                max="100000"
+                step="any"
+                value="288"
+                required
+            /></label>
+            <label
+              >Dense TFLOPS / GPU<input
+                id="peak"
+                type="number"
+                min="0.01"
+                max="10000000"
+                step="any"
+                value="2250"
+                required
+            /></label>
+          </div>
+          <p class="hint" id="topo"></p>
+        </fieldset>
+        <fieldset>
+          <h2>Performance</h2>
+          <div class="fields">
+            <label class="local"
+              >Domain MFU (%)<input
+                type="number"
+                id="mfu"
+                value="45"
+                min="0.01"
+                max="100"
+                step="any"
+                required
+            /></label>
+            <label class="plan"
+              >2× scaling efficiency (%)<input
+                type="number"
+                id="scale"
+                value="95"
+                min="1"
+                max="100"
+                step="any"
+                required
+            /></label>
+            <label class="wide bench" hidden
+              >Cluster throughput (tokens/s)<input
+                type="number"
+                id="rate"
+                min="0.000001"
+                step="any"
+                max="1e15"
+                placeholder="Enter measured throughput"
+                required
+            /></label>
+          </div>
+          <p class="hint plan">
+            At 95% scaling efficiency, doubling the number of domains increases throughput by 90%. Both domain
+            MFU and scaling efficiency are estimates.
+          </p>
+          <p class="hint bench" hidden>
+            Use the measured throughput for this model and hardware. If it includes downtime and checkpoint
+            writes, set availability to 100% and the checkpoint interval to 0.
+          </p>
+        </fieldset>
+        <fieldset id="fabric" hidden>
+          <h2>Network fabric</h2>
+          <div class="fields">
+            <label class="wide">Fabric profile<select id="profile"></select></label
+            ><label
+              >Gb/s per plane<input
+                type="number"
+                id="speed"
+                min="0.01"
+                max="1000000.0"
+                step="any"
+                value="400"
+                required /></label
+            ><label
+              >NICs per GPU<input
+                type="number"
+                id="nic"
+                min="0.001"
+                max="128"
+                step="any"
+                value="1"
+                required /></label
+            ><label
+              >Installed planes<select id="planes">
+                <option value="2">2</option>
+                <option value="1">1</option>
+                <option value="4">4</option>
+              </select></label
+            ><label
+              >Active planes<input
+                type="number"
+                id="live"
+                min="1"
+                max="4"
+                step="1"
+                value="2"
+                required /></label
+            ><label
+              >Topology<select id="tiers">
+                <option value="1">Single tier</option>
+                <option value="2">Two tiers</option>
+                <option value="3">Three tiers</option>
+              </select></label
+            ><label class="multi"
+              >Rail optimized<select id="rail">
+                <option value="yes">Yes</option>
+                <option value="no">No</option>
+              </select></label
+            ><label class="multi"
+              >Oversubscription (x:1)<input
+                type="number"
+                id="ratio"
+                min="1"
+                max="1000"
+                step="any"
+                value="1"
+                required /></label
+            ><label class="routed"
+              >Cross-leaf · rails (%)<input
+                type="number"
+                id="railCross"
+                min="0"
+                max="100"
+                step="any"
+                value="15"
+                required /></label
+            ><label class="flat"
+              >Cross-leaf · flat (%)<input
+                type="number"
+                id="cross"
+                min="0"
+                max="100"
+                step="any"
+                value="80"
+                required /></label
+            ><label
+              >Payload efficiency (%)<input
+                type="number"
+                id="util"
+                min="0.01"
+                max="100"
+                step="any"
+                value="85"
+                required /></label
+            ><label
+              >Contention (%)<input
+                type="number"
+                id="contention"
+                min="0"
+                max="99.99"
+                step="any"
+                value="0"
+                required /></label
+            ><label
+              >End-to-end latency (µs)<input
+                type="number"
+                id="latency"
+                min="0"
+                max="1000000.0"
+                step="any"
+                value="3"
+                required /></label
+            ><label
+              >Compute overlap (%)<input
+                type="number"
+                id="overlap"
+                min="0"
+                max="100"
+                step="any"
+                value="65"
+                required /></label
+            ><label class="wide"
+              >Target overhead (%)<input
+                type="number"
+                id="target"
+                min="0.01"
+                max="99.99"
+                step="any"
+                value="10"
+                required
+            /></label>
+          </div>
+          <p class="hint">
+            Profiles set link speed and planes only. Calibrate efficiency and latency per fabric. For dual
+            plane, 1 NIC × 2 active planes × 400 Gb/s = 800 Gb/s per GPU.
+          </p>
+          <p class="hint multi">
+            Enter the overall oversubscription and the share of traffic crossing leaves. The rail setting
+            selects a separate traffic assumption. Include every tier in end-to-end latency.
+          </p>
+        </fieldset>
+        <fieldset id="parallel" hidden>
+          <div class="row">
+            <h2>Parallelism</h2>
+            <span class="tag" id="dpTag"></span>
+          </div>
+          <div class="fields">
+            <label
+              >Tensor (TP)<input
+                type="number"
+                id="tp"
+                min="1"
+                max="1000000"
+                step="1"
+                value="8"
+                required /></label
+            ><label
+              >Pipeline (PP)<input
+                type="number"
+                id="pp"
+                min="1"
+                max="1000000"
+                step="1"
+                value="1"
+                required /></label
+            ><label
+              >Context (CP)<input
+                type="number"
+                id="cp"
+                min="1"
+                max="1000000"
+                step="1"
+                value="1"
+                required /></label
+            ><label class="moeOnly"
+              >Expert (EP)<input
+                type="number"
+                id="ep"
+                min="1"
+                max="1000000"
+                step="1"
+                value="1"
+                required /></label
+            ><label
+              >State sharding<select id="zero">
+                <option value="3">ZeRO-3 / FSDP</option>
+                <option value="2">ZeRO-2</option>
+                <option selected value="1">ZeRO-1</option>
+                <option value="0">DDP</option>
+              </select></label
+            ><label
+              >Global batch (seq.)<input
+                type="number"
+                id="batch"
+                min="1"
+                max="1000000000.0"
+                step="1"
+                value="80"
+                required /></label
+            ><label
+              >Microbatch (seq.)<input
+                type="number"
+                id="micro"
+                min="1"
+                max="1000000"
+                step="1"
+                value="1"
+                required /></label
+            ><label
+              >Sequence length<input
+                type="number"
+                id="seq"
+                min="1"
+                max="100000000.0"
+                step="1"
+                value="8192"
+                required /></label
+            ><label
+              >Hidden size<input
+                type="number"
+                id="hiddenSize"
+                min="1"
+                max="1000000"
+                step="1"
+                value="8192"
+                required /></label
+            ><label
+              >Layers<input
+                type="number"
+                id="layers"
+                min="1"
+                max="1000000"
+                step="1"
+                value="80"
+                required /></label
+            ><label class="cpOnly"
+              >KV / hidden width (%)<input
+                type="number"
+                id="kv"
+                min="0.01"
+                max="100"
+                step="any"
+                value="12.5"
+                required /></label
+            ><label class="bucketOnly"
+              >Sync bucket (MB)<input
+                type="number"
+                id="bucket"
+                min="0.001"
+                max="1000000.0"
+                step="any"
+                value="256"
+                required /></label
+            ><label class="moeOnly"
+              >Experts per token<input
+                type="number"
+                id="topk"
+                min="1"
+                max="1000000"
+                step="1"
+                value="2"
+                required /></label
+            ><label class="moeOnly"
+              >MoE layers (%)<input
+                type="number"
+                id="moeLayers"
+                min="0.01"
+                max="100"
+                step="any"
+                value="100"
+                required /></label
+            ><label class="moeOnly"
+              >Expert parameters (%)<input
+                type="number"
+                id="expertShare"
+                min="0.01"
+                max="100"
+                step="any"
+                value="90"
+                required
+            /></label>
+          </div>
+          <p class="hint">
+            DP = GPUs / (TP × PP × CP). EP splits DP. Match the dimensions to your model. The defaults
+            describe a 70B-class dense model. Advanced uses 18 bytes per parameter before sharding.
+          </p>
+        </fieldset>
+        <details id="advanced">
+          <summary>Memory, downtime and cost</summary>
+          <div class="fields">
+            <label class="manual"
+              >State (bytes/param)<input
+                id="bytes"
+                type="number"
+                value="18"
+                min="0.1"
+                max="1000"
+                step="any"
+                required
+            /></label>
+            <label
+              >HBM reserve (%)<input
+                id="reserve"
+                type="number"
+                value="30"
+                min="0"
+                max="99"
+                step="any"
+                required
+            /></label>
+            <label class="manual"
+              >State multiplier*<input
+                id="copies"
+                type="number"
+                value="1"
+                min="1"
+                max="1000000"
+                step="any"
+                required
+            /></label>
+            <label
+              >Availability (%)<input
+                id="uptime"
+                type="number"
+                value="100"
+                min="0.01"
+                max="100"
+                step="any"
+                required
+            /></label>
+            <label
+              >Checkpoint interval (h)<input
+                id="interval"
+                type="number"
+                value="0"
+                min="0"
+                max="1000000"
+                step="any"
+                required
+            /></label>
+            <label
+              >Write speed (GB/s)<input
+                id="io"
+                type="number"
+                value="100"
+                min=".01"
+                max="1000000"
+                step="any"
+                required
+            /></label>
+            <label
+              >Save size (bytes/param)<input
+                id="ckpt"
+                type="number"
+                value="14"
+                min=".01"
+                max="1000"
+                step="any"
+                required
+            /></label>
+            <label
+              >Price (USD/GPU·h)<input
+                id="price"
+                type="number"
+                value="0"
+                min="0"
+                max="100000"
+                step="any"
+                required
+            /></label>
+          </div>
+          <p class="hint">
+            * In Advanced, sharding sets the multiplier. In Simple and Measured, 1 means full sharding. Set
+            the interval to 0 to skip checkpoints or the price to 0 to omit cost.
+          </p>
+        </details>
+        <p
+          id="error"
+          style="padding: 10px; margin-top: 12px; border-radius: 8px"
+          role="alert"
+          class="bad"
+          hidden
+        ></p>
+      </form>
+      <div id="output" class="stack" aria-live="polite">
+        <div id="alert" hidden></div>
+        <section class="hero">
+          <canvas id="lines" aria-hidden="true"></canvas>
+          <small id="head">Estimated training time</small>
+          <div id="duration"></div>
+          <div id="breakdown" title="One year equals 365 days"></div>
+          <div id="span"></div>
+          <div class="stats">
+            <div><small>Tokens/s</small><strong id="tps"></strong></div>
+            <div><small>GPU·h</small><strong id="hours"></strong></div>
+            <div><small>Cluster MFU</small><strong id="eff"></strong></div>
+          </div>
+        </section>
+        <details class="panel" id="catalog">
+          <summary>Compare all <span id="modelCount"></span> reference models</summary>
+          <p id="catalogContext" class="hint"></p>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Load model</th>
+                  <th>Total</th>
+                  <th>Active</th>
+                  <th>State</th>
+                  <th>HBM</th>
+                  <th>Time</th>
+                </tr>
+              </thead>
+              <tbody id="catalogRows"></tbody>
+            </table>
+          </div>
+          <p class="hint">
+            Each row uses the current dataset and hardware. MFU is held constant. Times are estimates, not
+            published training runs. DeepSeek-V3 uses an MLA approximation. Select a model name to load it.
+          </p>
+        </details>
+        <section class="panel" id="netResults" hidden>
+          <div class="row">
+            <h2>Scale-out network</h2>
+            <span class="tag" id="limit"></span>
+          </div>
+          <p class="hint" id="fabricTitle"></p>
+          <div id="phaseBar"><i></i><i></i><i></i></div>
+          <div class="legend">
+            <span id="mathLabel"></span><span id="commLabel" style="--dot: #df9345"></span
+            ><span id="bubbleLabel" style="--dot: #9caeba"></span>
+          </div>
+          <div id="metrics"></div>
+          <p id="need" class="hint"></p>
+          <details>
+            <summary>Communication per GPU per step</summary>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Operation</th>
+                    <th>Remote</th>
+                    <th>Sent</th>
+                    <th>Time¹</th>
+                  </tr>
+                </thead>
+                <tbody id="trafficRows"></tbody>
+              </table>
+            </div>
+            <p class="hint">
+              ¹ Before overlap. Remote is the estimated share of transfers crossing NVLink domains. Local
+              communication is included in domain MFU.
+            </p>
+          </details>
+        </section>
+        <section class="panel" id="sweep" hidden>
+          <div class="row">
+            <h2>Bandwidth vs. training time</h2>
+            <small>Gb/s per GPU</small>
+          </div>
+          <div id="sweepRows"></div>
+          <p id="delta" class="hint"></p>
+        </section>
+        <section class="panel" id="scaling">
+          <div class="row">
+            <h2>Cluster scaling</h2>
+            <small id="axis"></small>
+          </div>
+          <div class="plot">
+            <canvas id="chart" role="img" aria-label="Training time by GPU count"></canvas>
+            <div id="tip" hidden></div>
+          </div>
+          <div class="legend">
+            <span>Estimate</span><span style="--dot: #92a5af">Ideal scaling</span
+            ><span style="--dot: #e2af6c">Over HBM budget</span>
+          </div>
+          <details>
+            <summary>Chart data</summary>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>GPUs</th>
+                    <th>Time</th>
+                    <th>Ideal time</th>
+                    <th>HBM budget</th>
+                  </tr>
+                </thead>
+                <tbody id="points"></tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+        <section class="panel">
+          <div class="row">
+            <h2>HBM usage</h2>
+            <span class="tag" id="status"></span>
+          </div>
+          <div id="track"><i></i><i></i></div>
+          <div class="legend">
+            <span id="used"></span><span id="buffer" style="--dot: #afc3c4"></span
+            ><span id="free" style="--dot: #e9eeee"></span>
+          </div>
+          <p class="hint" id="budget"></p>
+        </section>
+        <section class="panel">
+          <div class="row">
+            <h2>Training breakdown</h2>
+            <button id="pin">+ Add to comparison</button>
+          </div>
+          <div id="facts"></div>
+        </section>
+      </div>
+    </div>
+    <section id="compare" class="panel" hidden style="margin-top: 16px">
+      <div class="row">
+        <h2>Scenario comparison</h2>
+        <button id="clear">Clear</button>
+      </div>
+      <p class="hint">
+        Change the inputs and add another scenario. Refreshing or closing this page clears the comparison.
+      </p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Configuration</th>
+              <th>Mode / fabric</th>
+              <th>Network overhead</th>
+              <th>Model</th>
+              <th>Tokens</th>
+              <th>Time</th>
+              <th>Tokens/s</th>
+              <th>HBM</th>
+              <th>Cost</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+    <details id="notes" class="panel">
+      <summary>Method and limitations</summary>
+      <p>
+        One year is 365 days. This calculator covers full pretraining and full fine-tuning of transformer
+        models. B means billion (10⁹) for parameters and tokens. Estimated training FLOPs ≈ 6 × active
+        parameters per token × tokens per epoch × epochs. For MoE models, memory depends on all parameters.
+        Calibrate for long contexts, expert routing and uneven layer placement. The model excludes LoRA and
+        offloading.
+      </p>
+      <p>
+        Simple mode. With densely packed GPUs, the number of domains D = ⌈GPU count / domain size⌉. Effective
+        FLOP/s = GPU count × dense peak FLOP/s per GPU × domain MFU × scaling efficiency<sup>log₂ D</sup>.
+        Ideal scaling assumes 100% scaling efficiency at the same local MFU. This approximation does not
+        simulate NCCL, TP/PP, NVLink or RoCE. Partially populated domains can reduce accuracy. Set the domain
+        size to 1 for independent GPUs without NVLink.
+      </p>
+      <p>
+        Advanced mode. Domain MFU includes local communication. The calculator estimates only transfers across
+        NVLink domains, assuming packed TP → CP → EP within DP → remaining DP → PP ranks. A ring model
+        estimates collective traffic. Each step adds exposed communication (transfer time plus latency minus
+        overlap) and pipeline idle time to compute time. The bandwidth chart fixes GPU count and layout.
+        Hardware names do not imply a performance advantage. The example efficiencies, traffic shares and
+        latency are assumptions, not benchmark results. See the
+        <a href="https://github.com/pi4-dev/trainscope#advanced-network-model">network model</a> for
+        equations and limits.
+      </p>
+      <p>
+        To calibrate scaling efficiency, divide throughput with 2D full domains by twice the throughput with D
+        full domains. Keep precision and workload constant. Measured mode uses cluster throughput directly and
+        derives model FLOPs utilization (MFU) from the estimated training FLOPs. Measure again after changing
+        hardware.
+      </p>
+      <p>
+        HBM uses decimal units. The default 18 bytes per parameter covers BF16 weights (2), FP32 gradients
+        (4), FP32 master weights (4) and two AdamW moments (8). FP8 changes peak throughput while keeping
+        state size unchanged. The reserve covers activations, buffers and fragmentation. Check that the model
+        fits on each GPU as well as across the cluster. For the Megatron distributed optimizer with BF16/FP32,
+        replicated weights and gradients, and DP = d, set the state multiplier to (6d + 12) / 18.
+      </p>
+      <p>
+        Each checkpoint contains one copy of the training state without gradients. Blocking writes occur after
+        each full interval of active training, excluding the final export. Total time = (compute time + write
+        time) / availability. The cost covers the full GPU reservation, including downtime.
+      </p>
+      <p>
+        Sources · <a href="https://arxiv.org/abs/2203.15556">Chinchilla</a> ·
+        <a href="https://docs.nvidia.com/megatron/dist-optimizer">Megatron Core</a> ·
+        <a href="https://github.com/dsx-ai-factory/exemplar-performance#peak-theoretical-throughput"
+          >Peak TFLOPS</a
+        >
+        · <a href="https://docs.nvidia.com/reference-architectures/hgx-ai-factory/components">HGX</a>. You can
+        edit the GPU profiles. Check the memory capacity and power limits of your specific SKU.
+      </p>
+    </details>
+    <footer>TrainScope · All calculations run locally in your browser</footer>
+  </main>
+  <script>
+    "use strict";
+    // Pure model. Units: parameters and tokens in billions, throughput in TFLOPS, memory in GB.
+    // Parallel dimensions, fastest varying first: TP, CP, EP (within DP), remaining DP, PP.
+    // Parameter counts in billions. Routed FFNs have three weight matrices per expert.
+    const models = {
+      llama8: {
+        name: "Llama 3.1 8B",
+        params: 8,
+        layers: 32,
+        hiddenSize: 4096,
+        kv: 25,
+        source: "https://arxiv.org/abs/2407.21783",
+      },
+      bielik11: {
+        name: "Bielik-11B-v2.3-Instruct",
+        params: 11.17,
+        layers: 50,
+        hiddenSize: 4096,
+        kv: 25,
+        hf: "speakleash/Bielik-11B-v2.3-Instruct",
+      },
+      llama70: {
+        name: "Llama 3.1 70B",
+        params: 70,
+        layers: 80,
+        hiddenSize: 8192,
+        kv: 12.5,
+        source: "https://arxiv.org/abs/2407.21783",
+      },
+      llama405: {
+        name: "Llama 3.1 405B",
+        params: 405,
+        layers: 126,
+        hiddenSize: 16384,
+        kv: 6.25,
+        source: "https://arxiv.org/abs/2407.21783",
+      },
+      qwen8: { name: "Qwen3-8B", params: 8.2, layers: 36, hiddenSize: 4096, kv: 25, hf: "Qwen/Qwen3-8B" },
+      qwen32: { name: "Qwen3-32B", params: 32.8, layers: 64, hiddenSize: 5120, kv: 20, hf: "Qwen/Qwen3-32B" },
+      qwen30: {
+        name: "Qwen3-30B-A3B",
+        params: 30.5,
+        active: 3.3,
+        layers: 48,
+        hiddenSize: 2048,
+        kv: 25,
+        hf: "Qwen/Qwen3-30B-A3B",
+        experts: 128,
+        topk: 8,
+        ffn: 768,
+      },
+      mix7: {
+        name: "Mixtral 8×7B",
+        params: 47,
+        active: 13,
+        layers: 32,
+        hiddenSize: 4096,
+        kv: 25,
+        hf: "mistralai/Mixtral-8x7B-v0.1",
+        experts: 8,
+        topk: 2,
+        ffn: 14336,
+      },
+      mix22: {
+        name: "Mixtral 8×22B",
+        params: 141,
+        active: 39,
+        layers: 56,
+        hiddenSize: 6144,
+        kv: 100 / 6,
+        hf: "mistralai/Mixtral-8x22B-v0.1",
+        experts: 8,
+        topk: 2,
+        ffn: 16384,
+      },
+      qwen235: {
+        name: "Qwen3-235B-A22B",
+        params: 235,
+        active: 22,
+        layers: 94,
+        hiddenSize: 4096,
+        kv: 12.5,
+        hf: "Qwen/Qwen3-235B-A22B",
+        experts: 128,
+        topk: 8,
+        ffn: 1536,
+      },
+      deepseek: {
+        name: "DeepSeek-V3",
+        params: 671,
+        active: 37,
+        layers: 61,
+        hiddenSize: 7168,
+        kv: (100 * 576) / 7168,
+        hf: "deepseek-ai/DeepSeek-V3",
+        experts: 256,
+        topk: 8,
+        ffn: 2048,
+        denseLayers: 3,
+      },
+    };
+    function modelFields(id) {
+      const m = models[id];
+      const result = {
+        model: id,
+        arch: m.experts ? "moe" : "dense",
+        params: m.params,
+        active: m.active ?? m.params,
+        layers: m.layers,
+        hiddenSize: m.hiddenSize,
+        kv: +m.kv.toFixed(5),
+      };
+      if (m.experts) {
+        const layers = m.layers - (m.denseLayers || 0);
+        result.moeLayers = +((100 * layers) / m.layers).toFixed(5);
+        result.expertShare = +(
+          (100 * 3 * layers * m.experts * m.hiddenSize * m.ffn) /
+          (m.params * 1e9)
+        ).toFixed(5);
+        result.topk = m.topk;
+      }
+      return result;
+    }
+    function modelTitle(p) {
+      const model = models[p.model];
+      return (
+        (model ? model.name : "Custom") +
+        " · " +
+        p.params +
+        "B" +
+        (p.arch === "moe" ? " / " + p.active + "B active" : " dense")
+      );
+    }
+
+    function layoutError(p) {
+      if (p.mode !== "network") return "";
+      const dp = p.count / (p.tp * p.pp * p.cp);
+      if (!Number.isInteger(dp)) return "GPU count must be divisible by TP × PP × CP. Try reducing TP or PP.";
+      if (p.arch === "moe" && dp % p.ep) return "Expert parallelism must divide DP (" + dp + ").";
+      if (p.arch === "moe" && models[p.model]?.experts % p.ep)
+        return "EP must divide the " + models[p.model].experts + " routed experts.";
+      if (p.batch % (dp * p.micro))
+        return "Global batch must be a multiple of DP × microbatch (" + dp * p.micro + ").";
+      if (p.seq % p.cp) return "Sequence length must be divisible by CP.";
+      if (p.hiddenSize % p.tp) return "Hidden size must be divisible by TP.";
+      if (p.layers < p.pp) return "Pipeline stages cannot exceed layer count.";
+      if (p.live > Number(p.planes)) return "Active planes cannot exceed installed planes.";
+      return "";
+    }
+
+    // Fraction of rank pairs crossing NVLink domains. Count pairs by distance inside
+    // each domain, allowing partial groups. For ring collectives use adjacent ranks.
+    function remoteShare(p, n, stride, pattern = "ring") {
+      if (n === 1 || p.count <= p.nv) return 0;
+      if (stride >= p.nv) return 1;
+      const span = stride * n;
+      if (p.nv % span === 0) return 0;
+      if (span % p.nv === 0 && p.nv % stride === 0) {
+        const local = p.nv / stride;
+        if (pattern === "pairs") return (n - local) / (n - 1);
+        if (pattern === "line") return (n / local - 1) / (n - 1);
+        return n / local / n;
+      }
+      // A domain's intersection with a group block is a contiguous range of ranks.
+      let localEdges = 0;
+      for (let start = 0; start < p.count; ) {
+        const end = Math.min(
+          p.count,
+          (Math.floor(start / span) + 1) * span,
+          (Math.floor(start / p.nv) + 1) * p.nv,
+        );
+        const length = end - start,
+          q = Math.floor(length / stride),
+          r = length % stride;
+        if (pattern === "pairs") localEdges += q * (q - 1) * stride + 2 * q * r;
+        else {
+          localEdges += Math.max(0, length - stride);
+          if (pattern === "ring") localEdges += Math.max(0, length - (n - 1) * stride);
+        }
+        start = end;
+      }
+      const edges =
+        pattern === "pairs" ? p.count * (n - 1) : pattern === "line" ? (p.count * (n - 1)) / n : p.count;
+      return 1 - localEdges / edges;
+    }
+
+    function traffic(p) {
+      const { count, tp, pp, cp, seq, batch, micro, layers, hiddenSize } = p;
+      const dp = count / (tp * pp * cp),
+        ep = p.arch === "moe" ? p.ep : 1;
+      const accum = batch / (micro * dp),
+        depth = layers / pp;
+      const work = batch * seq * 6e9 * (p.arch === "moe" ? p.active : p.params);
+      const math = work / ((count * p.peak * 1e12 * p.mfu) / 100);
+      const bubble = (math * (pp - 1)) / accum;
+      const rows = [];
+      function add(name, n, stride, bytes, rounds, pattern, fraction = remoteShare(p, n, stride, pattern)) {
+        rows.push({ name, bytes: bytes * fraction, rounds: rounds * fraction, fraction });
+      }
+      // Average per-rank send volume, decimal bytes per optimizer step.
+      const act = (2 * batch * seq * hiddenSize) / (dp * cp);
+      add("TP · AllReduce", tp, 1, (4 * depth * act * 2 * (tp - 1)) / tp, 8 * depth * accum * (tp - 1));
+      add("PP · P2P", pp, tp * cp * dp, (2 * act * (pp - 1)) / pp, (2 * accum * (pp - 1)) / pp, "line");
+      add(
+        "CP · KV ring",
+        cp,
+        tp,
+        ((3 * depth * 2 * act * p.kv) / 100 / tp) * (cp - 1),
+        3 * depth * accum * (cp - 1),
+      );
+      const routed = ep > 1 ? p.expertShare / 100 : 0;
+      if (p.arch === "moe")
+        add(
+          "EP · All-to-all",
+          ep,
+          tp * cp,
+          (((((4 * depth * p.moeLayers) / 100) * act * p.topk) / tp) * (ep - 1)) / ep,
+          ((4 * depth * p.moeLayers) / 100) * accum * (ep - 1),
+          "pairs",
+        );
+      let multiplier = 0;
+      // Expert weights are sharded across EP, so each rank synchronizes only its 1/EP slice.
+      function sync(name, share, n, stride, fraction, shards = 1) {
+        if (!share) return;
+        const weights = (2e9 * p.params * share) / (tp * pp * shards);
+        const passes = p.zero === "3" ? 3 * accum : 2;
+        const groups = p.zero === "3" ? Math.ceil(depth) : Math.ceil(weights / (p.bucket * 1e6));
+        add(name, n, stride, (weights * passes * (n - 1)) / n, passes * groups * (n - 1), "ring", fraction);
+        const replicated = [18, 6, 2, 0][+p.zero];
+        multiplier += (share * (replicated * n + 18 - replicated)) / 18;
+      }
+      sync("DP · Shared", 1 - routed, dp * cp, tp);
+      // Expert replicas vary over CP and outer DP. With CP>1 the group is strided in two dimensions.
+      if (routed) {
+        const n = (dp * cp) / ep;
+        let share;
+        if (cp > 1 && n > 1) {
+          let edges = 0;
+          for (let rank = 0; rank < count; rank++) {
+            const c = Math.floor(rank / tp) % cp;
+            const next =
+              c + 1 < cp
+                ? rank + tp
+                : rank -
+                  (cp - 1) * tp +
+                  (Math.floor(rank / (tp * cp * ep)) % (dp / ep) === dp / ep - 1 ? -(dp / ep - 1) : 1) *
+                    tp *
+                    cp *
+                    ep;
+            if (Math.floor(rank / p.nv) !== Math.floor(next / p.nv)) edges++;
+          }
+          share = edges / count;
+        }
+        sync("DP · Experts", routed, n, tp * ep, share, ep);
+      }
+      return {
+        dp,
+        ep,
+        accum,
+        math,
+        bubble,
+        multiplier,
+        rows,
+        volume: rows.reduce((a, x) => a + x.bytes, 0),
+        rounds: rows.reduce((a, x) => a + x.rounds, 0),
+      };
+    }
+
+    function networkStep(p, t, nominal = p.speed * p.live * p.nic) {
+      const remote = p.tiers === "1" ? 0 : (p.rail === "yes" ? p.railCross : p.cross) / 100;
+      const efficiency = ((p.util / 100) * (1 - p.contention / 100)) / (1 + remote * (p.ratio - 1));
+      const effective = nominal * efficiency;
+      const latency = t.rounds * p.latency * 1e-6;
+      const wire = (t.volume * 8) / (effective * 1e9);
+      const comm = wire + latency;
+      const exposed = comm - (p.overlap / 100) * Math.min(t.math, comm);
+      const seconds = t.math + t.bubble + exposed;
+      // Invert the overlap equation for the requested fraction of wall time.
+      const allowance = ((t.math + t.bubble) * p.target) / (100 - p.target);
+      const cap =
+        allowance >= t.math * (1 - p.overlap / 100)
+          ? allowance + (t.math * p.overlap) / 100
+          : allowance / (1 - p.overlap / 100);
+      const required = !t.volume
+        ? 0
+        : cap <= latency
+          ? null
+          : (t.volume * 8) / ((cap - latency) * 1e9 * efficiency);
+      return {
+        ...t,
+        nominal,
+        effective,
+        efficiency,
+        wire,
+        latency,
+        comm,
+        exposed,
+        seconds,
+        required,
+        overhead: (100 * exposed) / seconds,
+        throughput: (p.batch * p.seq) / seconds,
+      };
+    }
+
+    function estimate(p, count = p.count, ideal = false, reuse, nominal) {
+      const net = p.mode === "network" ? networkStep(p, reuse || traffic(p), nominal) : null;
+      const domains = Math.ceil(count / p.nv);
+      const tokens = p.tokens * 1e9 * p.epochs;
+      const perToken = 6e9 * (p.arch === "moe" ? p.active : p.params);
+      const peak = p.peak * 1e12 * count;
+      const retention = ideal ? 1 : (p.scale / 100) ** Math.log2(domains);
+      const tps = net
+        ? net.throughput
+        : p.mode === "bench"
+          ? p.rate
+          : (((peak * p.mfu) / 100) * retention) / perToken;
+      const compute = tokens / tps / 3600;
+      const saves = p.interval > 0 ? Math.max(0, Math.ceil(compute / p.interval - 1e-10) - 1) : 0;
+      const size = p.params * p.ckpt;
+      const write = (saves * size) / p.io / 3600;
+      const hours = ((compute + write) * 100) / p.uptime;
+      const total = count * p.mem,
+        used = p.params * (net ? 18 * net.multiplier : p.bytes * p.copies),
+        buffer = (total * p.reserve) / 100;
+      const free = total - used - buffer;
+      return {
+        net,
+        domains,
+        tokens,
+        tps,
+        compute,
+        saves,
+        size,
+        write,
+        hours,
+        total,
+        used,
+        buffer,
+        free,
+        cost: hours * count * p.price,
+        eff: ((tps * perToken) / peak) * 100,
+        flops: perToken * tokens,
+        minimum: Math.ceil(used / (p.mem * (1 - p.reserve / 100))),
+        fit: used > total ? 2 : free < 0 ? 1 : 0,
+      };
+    }
+    // Round once so 59.9 seconds carries into the next minute.
+    function breakdown(hours) {
+      if (hours > 0 && hours * 3600 < 1) return "< 1 s";
+      let seconds = Math.round(hours * 3600);
+      const parts = [];
+      for (const [size, label] of [
+        [31536000, "years"],
+        [86400, "days"],
+        [3600, "h"],
+        [60, "min"],
+        [1, "s"],
+      ]) {
+        const n = Math.floor(seconds / size);
+        seconds %= size;
+        if (!n) continue;
+        const unit = n === 1 && (label === "days" || label === "years") ? label.slice(0, -1) : label;
+        parts.push(n.toLocaleString("en-US") + "\u00a0" + unit);
+      }
+      return parts.join(" ") || "0 s";
+    }
+    // UI
+    const $ = (id) => document.getElementById(id);
+    const profiles = {
+      "NVIDIA B300 · HGX": [288, 8, 2250, 4500],
+      "NVIDIA B200 · HGX": [180, 8, 2250, 4500],
+      "NVIDIA H200 · SXM": [141, 8, 989, 1979],
+      "NVIDIA H100 · SXM": [80, 8, 989, 1979],
+      "NVIDIA GB300 · NVL72": [288, 72, 2500, 5000],
+      "NVIDIA GB200 · NVL72": [180, 72, 2500, 5000],
+      "Custom GPU": null,
+    };
+    for (const name of Object.keys(profiles)) $("gpu").add(new Option(name, name));
+    const networks = {
+      "Spectrum-X · 2 × 400G": [400, 2],
+      "Spectrum-X · 800G": [800, 1],
+      "Spectrum-X · 400G": [400, 1],
+      "InfiniBand · XDR 800G": [800, 1],
+      "InfiniBand · NDR 400G": [400, 1],
+      "InfiniBand · HDR 200G": [200, 1],
+      "RoCEv2 · 800G": [800, 1],
+      "RoCEv2 · 400G": [400, 1],
+      "RoCEv2 · 200G": [200, 1],
+      "Ethernet TCP/IP · 100G": [100, 1],
+      Custom: null,
+    };
+    for (const name of Object.keys(networks)) $("profile").add(new Option(name, name));
+    function setNetwork() {
+      const spec = networks[$("profile").value];
+      if (spec) {
+        $("speed").value = spec[0];
+        $("planes").value = $("live").value = spec[1];
+      }
+    }
+    function visibility(p) {
+      const net = p.mode === "network";
+      put(
+        "modeHint",
+        net
+          ? "Estimate scale-out traffic from the fabric and parallel layout."
+          : p.mode === "bench"
+            ? "Use measured throughput from a full cluster run."
+            : "Use a scaling factor. Choose Advanced to model network traffic.",
+      );
+      $("fabric").hidden = $("parallel").hidden = $("sweep").hidden = $("netResults").hidden = !net;
+      const rules = {
+        plan: p.mode !== "plan",
+        bench: p.mode !== "bench",
+        local: p.mode === "bench",
+        multi: p.tiers === "1",
+        routed: p.tiers === "1" || p.rail !== "yes",
+        flat: p.tiers === "1" || p.rail === "yes",
+        bucketOnly: p.zero === "3",
+        cpOnly: p.cp === 1,
+        moeOnly: p.arch !== "moe",
+        manual: net,
+      };
+      for (const [cls, hide] of Object.entries(rules))
+        for (const node of document.querySelectorAll("." + cls)) node.hidden = hide;
+      for (const f of fields) f.disabled = !!f.closest("[hidden]");
+      const dp = p.count / (p.tp * p.pp * p.cp);
+      put("dpTag", Number.isInteger(dp) && Number.isFinite(dp) ? "DP " + dp : "Check layout");
+    }
+    function renderNet(p, r) {
+      const n = r.net,
+        fraction = n.exposed / n.seconds;
+      const ms = (x) => (x >= 1 ? fmt(x, 3) + " s" : fmt(x * 1000, 3) + " ms");
+      const speed = (x) => (x >= 1000 ? fmt(x / 1000, 2) + " Tb/s" : fmt(x, 2) + " Gb/s");
+      const limit =
+        r.fit === 2
+          ? "Memory"
+          : n.exposed > Math.max(n.math, n.bubble)
+            ? "Network"
+            : n.bubble > n.math
+              ? "Pipeline"
+              : "Compute";
+      put("limit", limit + " bound");
+      $("limit").className = "tag " + (limit === "Memory" ? "bad" : limit === "Compute" ? "" : "warn");
+      put(
+        "fabricTitle",
+        p.profile +
+          " · " +
+          p.live +
+          "/" +
+          p.planes +
+          " active · " +
+          speed(n.nominal) +
+          " per GPU · " +
+          n.accum +
+          " microbatches/step",
+      );
+      const widths = [n.math, n.exposed, n.bubble];
+      [...$("phaseBar").children].forEach((el, i) => (el.style.width = (widths[i] / n.seconds) * 100 + "%"));
+      put("mathLabel", "Compute " + ms(n.math));
+      put("commLabel", "Exposed network " + ms(n.exposed));
+      put("bubbleLabel", "Pipeline idle " + ms(n.bubble));
+      $("metrics").replaceChildren();
+      for (const [k, v] of [
+        ["Time per step", ms(n.seconds)],
+        ["Network before overlap", ms(n.comm)],
+        ["Network overhead", fmt(n.overhead, 2) + "%"],
+        ["Payload per GPU", speed(n.effective)],
+        ["Sent per GPU / step", gb(n.volume / 1e9)],
+        ["Latency per step", ms(n.latency)],
+        ["Compute time", time((r.compute * n.math) / n.seconds)],
+        ["Exposed network time", time(r.compute * fraction)],
+        ["Pipeline idle time", time((r.compute * n.bubble) / n.seconds)],
+        ["Required per GPU", n.required === null ? "Latency limited" : speed(n.required)],
+        ["Required aggregate", n.required === null ? "—" : speed(n.required * p.count)],
+        ["State multiplier", fmt(n.multiplier, 2) + "×"],
+      ]) {
+        const div = document.createElement("div"),
+          a = document.createElement("small"),
+          b = document.createElement("b");
+        a.textContent = k;
+        b.textContent = v;
+        div.append(a, b);
+        $("metrics").append(div);
+      }
+      put(
+        "need",
+        !n.volume
+          ? "No scale-out traffic in this layout."
+          : n.required === null
+            ? "Latency alone exceeds the target. More bandwidth cannot reach it."
+            : "Required line rates target ≤ " +
+              fmt(p.target, 2) +
+              "% exposed network time. Aggregate is the sum of endpoint rates, not bisection bandwidth.",
+      );
+      $("trafficRows").replaceChildren();
+      for (const row of n.rows) {
+        const tr = $("trafficRows").insertRow();
+        for (const value of [
+          row.name,
+          fmt(row.fraction * 100) + "%",
+          gb(row.bytes / 1e9),
+          ms((row.bytes * 8) / (n.effective * 1e9) + row.rounds * p.latency * 1e-6),
+        ])
+          tr.insertCell().textContent = value;
+      }
+      const rates = [...new Set([100, 200, 400, 800, 1600, n.nominal])].sort((a, b) => a - b);
+      const times = new Map(rates.map((x) => [x, estimate(p, p.count, false, n, x).hours]));
+      $("sweepRows").replaceChildren();
+      for (const x of rates) {
+        const row = document.createElement("div"),
+          bar = document.createElement("div"),
+          fill = document.createElement("i");
+        row.className = "sweepRow" + (x === n.nominal ? " chosen" : "");
+        fill.style.width = (times.get(x) / times.get(rates[0])) * 100 + "%";
+        bar.append(fill);
+        row.append(fmt(x, 2), bar, time(times.get(x)));
+        $("sweepRows").append(row);
+      }
+      const diff = times.get(400) - times.get(800);
+      put(
+        "delta",
+        "400 → 800 Gb/s saves " +
+          time(diff) +
+          " (" +
+          fmt(diff * p.count, 2) +
+          " GPU·h) with all other assumptions fixed.",
+      );
+    }
+
+    $("modelCount").textContent = Object.keys(models).length;
+    for (const group of ["Dense", "MoE"]) {
+      const opt = document.createElement("optgroup");
+      opt.label = group;
+      for (const [id, m] of Object.entries(models)) {
+        if ((m.experts ? "MoE" : "Dense") === group) opt.append(new Option(m.name, id));
+      }
+      $("model").append(opt);
+    }
+    $("model").value = "llama70";
+    function selectModel(id) {
+      if (!models[id]) return;
+      const spec = modelFields(id);
+      $("rate").value = "";
+      choose("arch", spec.arch);
+      for (const [key, value] of Object.entries(spec)) if (key !== "arch") $(key).value = value;
+    }
+    function describeModel(p) {
+      const m = models[p.model];
+      $("modelSource").hidden = !m;
+      if (!m) {
+        put("modelInfo", "Edit the model dimensions below or select a reference model.");
+        return;
+      }
+      $("modelSource").href = m.source || "https://huggingface.co/" + m.hf + "/blob/main/config.json";
+      const text = [m.layers + " layers", fmt(m.hiddenSize, 0) + " hidden"];
+      if (m.experts) text.push("top " + m.topk + " of " + m.experts + " routed experts");
+      put(
+        "modelInfo",
+        text.join(" · ") +
+          ". " +
+          (p.model === "deepseek" ? "MLA traffic is approximate. CP uses a compressed-width proxy. " : ""),
+      );
+    }
+    function listModels() {
+      const body = $("catalogRows");
+      body.replaceChildren();
+      if (!current || current.p.mode === "bench" || !$("catalog").open) return;
+      const p = current.p;
+      put(
+        "catalogContext",
+        fmt(current.r.tokens / 1e9, 3) +
+          "B tokens · " +
+          p.count +
+          " × " +
+          p.gpu +
+          " · " +
+          p.dtype +
+          " · " +
+          (p.mode === "network" ? "fixed parallel layout and fabric" : "fixed scaling efficiency"),
+      );
+      for (const id of Object.keys(models)) {
+        const candidate = { ...p, ...modelFields(id) };
+        const problem = layoutError(candidate);
+        const row = body.insertRow();
+        if (id === p.model) row.className = "highlight";
+        const button = document.createElement("button");
+        button.textContent = models[id].name;
+        button.onclick = () => {
+          selectModel(id);
+          render();
+          $("output").scrollIntoView({ block: "start" });
+        };
+        row.insertCell().append(button);
+        row.insertCell().textContent = candidate.params + "B";
+        row.insertCell().textContent = candidate.active + "B";
+        if (problem) {
+          const cell = row.insertCell();
+          cell.colSpan = 3;
+          cell.textContent = problem;
+          cell.className = "warn";
+          continue;
+        }
+        const result = estimate(candidate);
+        row.insertCell().textContent = gb(result.used);
+        const status = row.insertCell();
+        status.textContent = labels[result.fit];
+        if (result.fit) status.className = result.fit === 2 ? "bad" : "warn";
+        row.insertCell().textContent = result.fit === 2 ? "—" : time(result.hours);
+      }
+    }
+    $("catalog").ontoggle = listModels;
+
+    const fields = [...$("inputs").querySelectorAll("input,select")];
+    const groups = ["arch", "mode"];
+    const selected = (id) => $(id).querySelector("[aria-pressed=true]").dataset.v;
+    function choose(id, val) {
+      for (const b of $(id).children) b.setAttribute("aria-pressed", String(b.dataset.v === val));
+    }
+    function read() {
+      const p = { arch: selected("arch"), mode: selected("mode") };
+      for (const f of fields) p[f.id] = f.type === "number" ? f.valueAsNumber || 0 : f.value;
+      if (p.arch === "dense") p.active = p.params;
+      if (p.mode !== "bench") p.rate = 0;
+      else {
+        p.mfu = 45;
+        p.scale = 95;
+      }
+      return p;
+    }
+    const defaults = { ...read(), active: 37 };
+    function normalize(p) {
+      for (const field of fields) {
+        if (!field.disabled || field.id === "active" || field.id === "rate") continue;
+        const clone = field.cloneNode(true);
+        clone.disabled = false;
+        clone.value = field.value;
+        if (!clone.validity.valid) p[field.id] = defaults[field.id];
+      }
+      if (p.tiers === "1") p.ratio = 1;
+      if (p.mode === "network") {
+        p.bytes = 18;
+        p.copies = 1;
+      }
+    }
+    function apply(p) {
+      for (const f of fields) f.value = f.id === "rate" && !p.rate ? "" : p[f.id];
+      for (const g of groups) choose(g, p[g]);
+      render();
+    }
+    function updateProfile(hardware) {
+      const v = profiles[$("gpu").value];
+      if (!v) {
+        if (!hardware) $("peak").value = "";
+        return;
+      }
+      if (hardware) {
+        $("mem").value = v[0];
+        $("nv").value = v[1];
+      }
+      $("peak").value = v[$("dtype").value === "BF16" ? 2 : 3];
+    }
+    const fmt = (n, d = 1) =>
+      n !== 0 && Math.abs(n) < 10 ** -d
+        ? n.toExponential(2)
+        : n.toLocaleString("en-US", { maximumFractionDigits: d });
+    const time = (h) =>
+      h === 24
+        ? "1 day"
+        : h >= 24
+          ? fmt(h / 24, 2) + " days"
+          : h >= 1
+            ? fmt(h, 2) + " h"
+            : h >= 1 / 60
+              ? fmt(h * 60) + " min"
+              : fmt(h * 3600, 2) + " s";
+    const gb = (n) => (Math.abs(n) >= 1000 ? fmt(n / 1000, 2) + " TB" : fmt(n, 2) + " GB");
+    const usd = (c) => (c ? fmt(c, 2) + " USD" : "—");
+    const put = (id, t) => ($(id).textContent = t);
+    const labels = ["Within budget", "Reserve exceeded", "Insufficient memory"];
+    let current,
+      series = [],
+      pinned = [];
+    function validationError(field) {
+      const label = field.parentNode.firstChild.textContent.trim();
+      const whole = field.step !== "any";
+      return (
+        label +
+        " — enter " +
+        (whole ? "a whole number" : "a number") +
+        " between " +
+        Number(field.min).toLocaleString("en-US", { maximumFractionDigits: 8 }) +
+        " and " +
+        Number(field.max).toLocaleString("en-US") +
+        "."
+      );
+    }
+    function render() {
+      const p = read(),
+        bench = p.mode === "bench";
+      $("active").disabled = $("expert").hidden = p.arch === "dense";
+      describeModel(p);
+      $("catalog").hidden = bench;
+      visibility(p);
+      normalize(p);
+      const invalid = fields.find((f) => !f.validity.valid && !f.disabled);
+      let error = invalid
+        ? validationError(invalid)
+        : p.arch === "moe" && p.active > p.params
+          ? "Active parameters cannot exceed total parameters."
+          : p.copies > p.count
+            ? "The state multiplier cannot exceed the GPU count."
+            : layoutError(p);
+      $("output").hidden = !!error;
+      $("error").hidden = !error;
+      put("error", error);
+      put("earlyError", error);
+      $("earlyError").hidden = !error;
+      if (error) {
+        if (invalid?.closest("details")) $("advanced").open = true;
+        current = null;
+        put("topo", "");
+        return;
+      }
+      const r = estimate(p);
+      current = { p, r };
+      listModels();
+      put(
+        "topo",
+        "NVLink domains: " +
+          r.domains +
+          " · " +
+          gb(r.total) +
+          " HBM" +
+          (p.count % p.nv ? " · last domain partially populated" : "") +
+          (profiles[p.gpu] &&
+          (profiles[p.gpu][0] !== p.mem || profiles[p.gpu][p.dtype === "BF16" ? 2 : 3] !== p.peak)
+            ? " · customized GPU settings"
+            : ""),
+      );
+      const issues = [];
+      if (r.net) {
+        renderNet(p, r);
+        if (p.live < Number(p.planes))
+          issues.push(
+            "Degraded fabric. This estimate assumes training continues on the remaining planes without recovery time.",
+          );
+        if (p.layers % p.pp) issues.push("Uneven pipeline stages. The estimate uses average layer counts.");
+        if (p.batch * p.seq > r.tokens)
+          issues.push("Token budget is smaller than one global batch. Time is prorated.");
+      }
+      if (r.fit === 2)
+        issues.push(
+          "Training state exceeds available HBM by " +
+            gb(r.used - r.total) +
+            ". The displayed time is theoretical.",
+        );
+      if (r.fit === 1)
+        issues.push("The HBM reserve is short by " + gb(-r.free) + ". Training may run out of memory.");
+      if (r.eff > 100.01)
+        issues.push("MFU exceeds 100%. Check the measurement, units and GPU peak throughput.");
+      if (p.mode === "plan" && p.scale <= 50 && r.domains > 1)
+        issues.push("At this efficiency, doubling the number of domains does not increase throughput.");
+      if (p.arch === "moe" && p.mode === "plan")
+        issues.push("For MoE, account for all-to-all communication in MFU and scaling efficiency.");
+      $("alert").hidden = !issues.length;
+      $("alert").className = r.fit === 2 ? "bad" : "warn";
+      put("alert", issues.join(" "));
+      put("head", r.fit === 2 ? "Theoretical time · insufficient HBM" : "Estimated training time");
+      put("duration", time(r.hours));
+      const detail = breakdown(r.hours);
+      put("breakdown", detail);
+      $("breakdown").hidden =
+        (r.hours < 24 && Number.isInteger(r.hours)) ||
+        detail.replaceAll("\u00a0", " ") === time(r.hours).replaceAll("\u00a0", " ");
+      put(
+        "span",
+        fmt(r.hours, 2) +
+          " h  ·  " +
+          fmt(r.tokens / 1e9, 3) +
+          "B tokens  ·  " +
+          p.count +
+          " × " +
+          p.gpu.replace("NVIDIA ", "").split(" ·")[0],
+      );
+      put("tps", fmt(r.tps, r.tps < 100 ? 2 : 0));
+      put("hours", fmt(r.hours * p.count, r.hours * p.count < 10 ? 2 : 0));
+      put("eff", fmt(r.eff) + "%");
+      put("status", labels[r.fit]);
+      $("status").className = "tag " + ["", "warn", "bad"][r.fit];
+      const bars = $("track").children;
+      bars[0].style.width = Math.min(100, (r.used / r.total) * 100) + "%";
+      bars[0].style.background = r.fit === 2 ? "#c9494e" : "#008775";
+      bars[1].style.width = p.reserve + "%";
+      put("used", "Training state " + gb(r.used));
+      put("buffer", "Reserve " + gb(r.buffer));
+      put("free", (r.free >= 0 ? "Free " : "Shortfall ") + gb(Math.abs(r.free)));
+      put(
+        "budget",
+        gb(r.total) +
+          " total · minimum GPU count: " +
+          fmt(Math.max(Math.ceil(p.copies), r.minimum), 0) +
+          " with a " +
+          fmt(p.reserve) +
+          "% reserve at the selected state multiplier.",
+      );
+      if (r.net)
+        put(
+          "budget",
+          gb(r.total) +
+            " total · " +
+            fmt(r.used / p.count, 2) +
+            " GB of state per GPU on average. Verify placement and activation memory separately.",
+        );
+      $("facts").replaceChildren();
+      for (const [k, v] of [
+        [r.net ? "Training incl. network" : "Active training", time(r.compute)],
+        ["Checkpoint writes (" + fmt(r.saves, 0) + ")", time(r.write)],
+        ["Downtime", time(((r.compute + r.write) * (100 - p.uptime)) / p.uptime)],
+        ["Checkpoint size", gb(r.size)],
+        ["Training FLOPs", r.flops.toExponential(2)],
+        ["GPU cost", usd(r.cost)],
+      ]) {
+        const el = document.createElement("div");
+        const a = document.createElement("small"),
+          b = document.createElement("b");
+        a.textContent = k;
+        b.textContent = v;
+        el.append(a, b);
+        $("facts").append(el);
+      }
+      $("scaling").hidden = p.mode !== "plan";
+      if (p.mode === "plan") {
+        const step = p.nv,
+          D = r.domains;
+        const nums = new Set([p.count]);
+        const start = Math.max(1, Math.floor(D / 2)),
+          end = Math.max(2, D * 2);
+        for (let i = 0; i <= 12; i++) nums.add(Math.round(start + ((end - start) * i) / 12) * step);
+        if (p.count < step) {
+          nums.clear();
+          for (let i = 1; i <= 8; i++) nums.add(Math.ceil((i * p.count) / 4));
+        }
+        series = [...nums]
+          .filter((n) => n >= p.copies && n <= 1000000)
+          .sort((a, b) => a - b)
+          .map((n) => ({ n, a: estimate(p, n), b: estimate(p, n, true) }));
+        $("points").replaceChildren();
+        for (const s of series) {
+          const tr = $("points").insertRow();
+          for (const val of [s.n, time(s.a.hours), time(s.b.hours), labels[s.a.fit]])
+            tr.insertCell().textContent = val;
+        }
+      }
+      draw();
+    }
+    function canvas(id) {
+      const el = $(id),
+        w = el.clientWidth,
+        h = el.clientHeight,
+        dpr = window.devicePixelRatio || 1;
+      el.width = w * dpr;
+      el.height = h * dpr;
+      const ctx = el.getContext("2d");
+      ctx.scale(dpr, dpr);
+      return { ctx, w, h };
+    }
+    function draw() {
+      if (!current) return;
+      const { ctx: c, w: l } = canvas("lines");
+      for (let i = 0; i < 32; i++) {
+        c.strokeStyle = "rgba(153,242,179," + (0.08 + i * 0.007) + ")";
+        c.beginPath();
+        c.moveTo(0, 165 + i * 3);
+        c.bezierCurveTo(l * 0.48, 135 - i * 6, l * 0.65, 240 - i * 3, l + 8, -10 - i * 2);
+        c.stroke();
+      }
+      if ($("scaling").hidden) return;
+      $("tip").hidden = true;
+      const { ctx: g, w, h } = canvas("chart"),
+        p = current.p;
+      const last = series.at(-1),
+        first = series[0];
+      const high = Math.max(...series.map((s) => s.a.hours));
+      const unit = high >= 48 ? 24 : high >= 1 ? 1 : high >= 1 / 60 ? 1 / 60 : 1 / 3600;
+      put(
+        "axis",
+        "GPUs → time (" + (unit === 24 ? "days" : unit === 1 ? "h" : unit === 1 / 60 ? "min" : "s") + ")",
+      );
+      const max = (high / unit) * 1.14,
+        left = 62,
+        right = w - 26,
+        bottom = h - 28;
+      const x = (n) =>
+        left + (right - left) * (last.n === first.n ? 0.5 : (n - first.n) / (last.n - first.n));
+      const y = (r) => bottom - ((bottom - 10) * r.hours) / unit / max;
+      g.font = "11px system-ui";
+      g.fillStyle = "#567077";
+      g.textAlign = "right";
+      for (let i = 0; i <= 4; i++) {
+        const Y = bottom - ((bottom - 10) * i) / 4;
+        g.fillText(
+          max > 1e5 ? ((max * i) / 4).toExponential(1) : fmt((max * i) / 4, max < 5 ? 2 : 0),
+          left - 10,
+          Y + 4,
+        );
+        g.strokeStyle = "#e3ebeb";
+        g.beginPath();
+        g.moveTo(left, Y);
+        g.lineTo(right, Y);
+        g.stroke();
+      }
+      const a = x(p.count);
+      g.setLineDash([4, 4]);
+      g.strokeStyle = "#75aa9f";
+      g.beginPath();
+      g.moveTo(a, 7);
+      g.lineTo(a, bottom);
+      g.stroke();
+      for (const k of ["b", "a"]) {
+        g.setLineDash(k === "b" ? [5, 4] : []);
+        g.lineWidth = k === "b" ? 1.7 : 2.6;
+        g.strokeStyle = k === "b" ? "#92a5af" : "#008775";
+        g.beginPath();
+        for (const s of series) g.lineTo(x(s.n), y(s[k]));
+        g.stroke();
+        if (k === "a") {
+          const fill = g.createLinearGradient(0, 0, 0, bottom);
+          fill.addColorStop(0, "#05997828");
+          fill.addColorStop(1, "#05997802");
+          g.lineTo(x(last.n), bottom);
+          g.lineTo(x(first.n), bottom);
+          g.closePath();
+          g.fillStyle = fill;
+          g.fill();
+        }
+      }
+      let prev = -Infinity;
+      g.textAlign = "center";
+      for (const s of series) {
+        s.x = x(s.n);
+        const match = s.n === p.count;
+        g.beginPath();
+        g.arc(s.x, y(s.a), match ? 6 : 3.5, 0, 2 * Math.PI);
+        g.fillStyle = s.a.fit ? "#d19038" : "#008775";
+        g.fill();
+        g.strokeStyle = "white";
+        g.lineWidth = 1.5;
+        g.stroke();
+        const gap = w < 470 ? 49 : 56;
+        if (match || (s.x - prev > gap && Math.abs(s.x - a) > gap)) {
+          g.fillStyle = match ? "#006453" : "#567077";
+          g.font = (match ? "bold " : "") + "11px system-ui";
+          g.fillText(s.n, s.x, bottom + 20);
+          prev = s.x;
+        }
+      }
+    }
+    $("chart").onpointermove = (e) => {
+      const X = e.clientX - $("chart").getBoundingClientRect().left;
+      const s = series.reduce((a, b) => (Math.abs(a.x - X) < Math.abs(b.x - X) ? a : b));
+      const tip = $("tip");
+      tip.hidden = false;
+      put("tip", s.n + (s.n === 1 ? " GPU · " : " GPUs · ") + time(s.a.hours) + " · " + labels[s.a.fit]);
+      tip.style.left = Math.max(0, Math.min(s.x + 6, $("chart").clientWidth - tip.offsetWidth)) + "px";
+    };
+    $("chart").onpointerleave = () => ($("tip").hidden = true);
+    function compare() {
+      $("compare").hidden = !pinned.length;
+      $("rows").replaceChildren();
+      pinned.forEach(({ p, r }, i) => {
+        const row = $("rows").insertRow();
+        for (const t of [
+          p.count + " × " + p.gpu + " / NV" + p.nv + " / " + p.dtype,
+          r.net
+            ? p.profile +
+              " · " +
+              p.live +
+              "/" +
+              p.planes +
+              " planes · " +
+              p.tiers +
+              "T · " +
+              p.ratio +
+              ":1 · " +
+              fmt(r.net.nominal) +
+              " Gb/s · " +
+              (p.zero === "0" ? "DDP" : "ZeRO-" + p.zero) +
+              " · TP" +
+              p.tp +
+              " PP" +
+              p.pp +
+              " DP" +
+              r.net.dp +
+              " CP" +
+              p.cp +
+              " EP" +
+              r.net.ep
+            : p.mode === "bench"
+              ? "Measured"
+              : "Simple",
+          r.net ? fmt(r.net.overhead, 2) + "%" : "—",
+          modelTitle(p),
+          fmt(r.tokens / 1e9, 3) + "B",
+          breakdown(r.hours),
+          fmt(r.tps, 2),
+          labels[r.fit],
+          usd(r.cost),
+        ])
+          row.insertCell().textContent = t;
+        const actions = row.insertCell();
+        for (const [name, fn] of [
+          [
+            "Load",
+            () => {
+              apply(p);
+              window.scrollTo(0, 0);
+            },
+          ],
+          [
+            "Remove",
+            () => {
+              pinned.splice(i, 1);
+              compare();
+            },
+          ],
+        ]) {
+          const b = document.createElement("button");
+          b.textContent = name;
+          b.onclick = fn;
+          actions.append(b);
+        }
+      });
+    }
+    $("pin").onclick = () => {
+      pinned.push(current);
+      compare();
+      $("compare").scrollIntoView({ block: "nearest" });
+    };
+    $("clear").onclick = () => {
+      pinned = [];
+      compare();
+    };
+    $("inputs").onsubmit = (e) => e.preventDefault();
+    $("inputs").oninput = (e) => {
+      if (e.target.id === "model") selectModel(e.target.value);
+      if (
+        ["params", "active", "hiddenSize", "layers", "kv", "topk", "moeLayers", "expertShare"].includes(
+          e.target.id,
+        )
+      ) {
+        $("model").value = "custom";
+        $("rate").value = "";
+      }
+      if (e.target.id === "profile") setNetwork();
+      if (["speed", "planes"].includes(e.target.id)) $("profile").value = "Custom";
+      if (e.target.id === "planes") $("live").value = $("planes").value;
+      if (["gpu", "dtype", "count", "nv", "params", "active", "peak"].includes(e.target.id))
+        $("rate").value = "";
+      if (["gpu", "dtype"].includes(e.target.id)) updateProfile(e.target.id === "gpu");
+      render();
+    };
+    for (const g of groups)
+      $(g).onclick = (e) => {
+        if (e.target.dataset.v) {
+          if (g === "arch" && selected(g) !== e.target.dataset.v) {
+            $("model").value = "custom";
+            $("rate").value = "";
+          }
+          choose(g, e.target.dataset.v);
+          render();
+        }
+      };
+    $("reset").onclick = () => apply(defaults);
+    $("how").onclick = () => ($("notes").open = true);
+    $("save").onclick = () => {
+      if (!current) {
+        $("error").scrollIntoView();
+        return;
+      }
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(
+        new Blob([JSON.stringify({ version: 2, ...current }, null, 2)], { type: "application/json" }),
+      );
+      link.download = "trainscope-" + current.p.count + "gpu-" + current.p.params + "B.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    };
+    $("load").onclick = () => $("file").click();
+    $("file").onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        if (file.size > 50000) throw Error();
+        const { version, p } = JSON.parse(await file.text());
+        if (p && p.model === undefined) p.model = "custom";
+        if (version === 1 && p && p.mode !== "network") {
+          for (const field of fields)
+            if (field.closest("#fabric,#parallel")) p[field.id] = defaults[field.id];
+        }
+        // Early v1 exports used the Polish display label as the custom profile ID.
+        if (p?.gpu === "Własny GPU") p.gpu = "Custom GPU";
+        if (
+          ![1, 2].includes(version) ||
+          (version === 1 && p.mode === "network") ||
+          typeof p.gpu !== "string" ||
+          typeof p.dtype !== "string" ||
+          !["dense", "moe"].includes(p.arch) ||
+          !["plan", "bench", "network"].includes(p.mode)
+        )
+          throw Error();
+        for (const f of fields) {
+          const value = p[f.id],
+            copy = f.cloneNode(true);
+          copy.disabled = false;
+          if (f.type === "number" ? !Number.isFinite(value) : typeof value !== "string") throw Error();
+          copy.value = value;
+          if (
+            (f.type !== "number" && copy.value !== value) ||
+            (!copy.validity.valid && !(f.id === "rate" && value === 0 && p.mode !== "bench"))
+          )
+            throw Error();
+        }
+        if ((p.arch === "moe" && p.active > p.params) || p.copies > p.count || layoutError(p)) throw Error();
+        if (models[p.model] && Object.entries(modelFields(p.model)).some(([key, val]) => p[key] !== val))
+          p.model = "custom";
+        apply(p);
+      } catch {
+        alert("Invalid TrainScope file. Select a JSON file exported from this calculator.");
+      } finally {
+        e.target.value = "";
+      }
+    };
+    const query = new URLSearchParams(location.search);
+    if (query.get("mode") === "advanced") choose("mode", "network");
+    if (Object.hasOwn(models, query.get("model"))) selectModel(query.get("model"));
+    window.addEventListener("resize", draw);
+    render();
+  </script>
+</html>
