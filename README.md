@@ -75,9 +75,29 @@ The default assumes full sharding at 18 bytes per parameter. BF16 weights use 2 
 
 ### Time and cost
 
-Wall-clock time equals `(compute time + blocking checkpoint time) / availability`. A year represents 365 days. The calculator counts writes after each full interval of active training before the end of the run. It excludes the final export. The default checkpoint stores one copy without gradients at 14 bytes per parameter. Write speed is the effective aggregate throughput of the storage system.
+Without failures, wall-clock time equals `(compute time + blocking checkpoint time) / other availability`. A year represents 365 days. The calculator counts writes after each full interval of active training before the end of the run. It excludes the final export. The default checkpoint stores one copy without gradients at 14 bytes per parameter. Write speed is the effective aggregate throughput of the storage system. Other availability covers planned maintenance and queueing, not failures.
 
 If measured throughput already includes downtime or checkpoint writes, set availability to 100% or the checkpoint interval to 0, respectively. Cost covers all reserved GPU-hours. Set the price to 0 to omit cost.
+
+### Failures and recovery
+
+**Failures and recovery** models interruptions explicitly. Choose a profile, then tune any field; editing a field switches the profile to **Custom**.
+
+| Profile | MTBF per GPU (h) | Restart (min) | Blocking write | Basis |
+|---|---:|---:|---:|---|
+| None · failure-free | — | — | 100% | Legacy behavior |
+| Meta Llama 3 405B · H100 (2024) | 50,677 | 15 | 100% | MTBF from 419 unexpected interruptions in 54 days on 16,384 GPUs ([Llama 3](https://arxiv.org/abs/2407.21783), §3.3.4). Restart time is an assumption. |
+| Mature cluster · async checkpoints | 100,000 | 5 | 10% | Assumption |
+| New cluster · burn-in | 15,000 | 30 | 100% | Assumption |
+
+- Cluster failure rate `λ = GPU count / MTBF per GPU`. Larger clusters fail more often, so the scaling chart includes this effect.
+- Blocking write `δ = checkpoint size / write speed × blocking share`. Asynchronous saves still need the full write `size / write speed` before the next save starts.
+- Each segment of `w` hours (work plus `δ`) takes `e^(λR) × (e^(λw) − 1) / λ` on average, where `R` is the restart time ([Daly 2006](https://doi.org/10.1016/j.future.2004.11.016)). The final segment has no write. Other availability is applied afterward.
+- **Optimal (Young/Daly)** sets the interval to `√(2δM) × (1 + √(δ/2M)/3 + δ/(18M)) − δ` with `M = 1/λ`, and at least one full write. **Fixed interval** uses the checkpoint interval; 0 means a failure restarts the whole run.
+- Results show expected interruptions, restart time, lost work and goodput (compute time / wall time). If goodput would fall below 1%, the calculator reports an error instead of a time.
+- The model assumes independent exponential failures. It excludes infant mortality, correlated failures (switch, PDU, cooling), stragglers, loss-spike rollbacks and waiting for spare nodes. Fold these into MTBF and restart time or calibrate from your own incident logs.
+
+Exports use version 3. Versions 1 and 2 load failure-free with a fixed interval.
 
 ## Advanced network model
 

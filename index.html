@@ -1093,7 +1093,7 @@
                 required
             /></label>
             <label
-              >Availability (%)<input
+              >Other availability (%)<input
                 id="uptime"
                 type="number"
                 value="100"
@@ -1102,7 +1102,7 @@
                 step="any"
                 required
             /></label>
-            <label
+            <label class="fixedCkpt"
               >Checkpoint interval (h)<input
                 id="interval"
                 type="number"
@@ -1145,7 +1145,58 @@
           </div>
           <p class="hint">
             * In Advanced, sharding sets the multiplier. In Simple and Measured, 1 means full sharding. Set
-            the interval to 0 to skip checkpoints or the price to 0 to omit cost.
+            the interval to 0 to skip checkpoints or the price to 0 to omit cost. Other availability covers
+            planned maintenance and queueing; model hardware and software failures below.
+          </p>
+        </details>
+        <details id="failuresBox">
+          <summary>Failures and recovery</summary>
+          <div class="fields">
+            <label class="wide">Failure profile<select id="reliability"></select></label>
+            <label
+              >MTBF per GPU (h)<input
+                id="mtbf"
+                type="number"
+                value="0"
+                min="0"
+                max="100000000"
+                step="any"
+                required
+            /></label>
+            <label class="failOnly"
+              >Restart time (min)<input
+                id="restart"
+                type="number"
+                value="0"
+                min="0"
+                max="100000"
+                step="any"
+                required
+            /></label>
+            <label
+              >Blocking write (%)<input
+                id="blocking"
+                type="number"
+                value="100"
+                min="0"
+                max="100"
+                step="any"
+                required
+            /></label>
+            <label
+              >Checkpoint policy<select id="ckptPolicy">
+                <option value="fixed">Fixed interval</option>
+                <option value="optimal">Optimal (Young/Daly)</option>
+              </select></label
+            >
+          </div>
+          <p class="hint">
+            Cluster failures arrive at GPU count / MTBF per hour. Each failure costs the restart time plus the
+            work since the last checkpoint. MTBF covers every interruption cause per GPU (GPU, HBM, host,
+            network, software). 0 disables failures. Blocking write is the share of each save that stalls
+            training; asynchronous saves still need the full write before the next one starts. Profiles are
+            starting points: the Meta MTBF is derived from published interruption counts, the restart time and
+            other profiles are assumptions. Calibrate with your own incident logs.
           </p>
         </details>
         <p
@@ -1355,8 +1406,11 @@
       </p>
       <p>
         Each checkpoint contains one copy of the training state without gradients. Blocking writes occur after
-        each full interval of active training, excluding the final export. Total time = (compute time + write
-        time) / availability. The cost covers the full GPU reservation, including downtime.
+        each full interval of active training, excluding the final export. Without failures, total time =
+        (compute time + write time) / other availability. With failures, each segment of w hours (work plus
+        blocking write) takes e^(λR)(e^(λw) − 1)/λ, where λ = GPU count / MTBF per GPU and R is the restart
+        time (Daly 2006). The optimal policy uses the Young/Daly interval. The cost covers the full GPU
+        reservation, including downtime.
       </p>
       <p>
         Sources · <a href="https://arxiv.org/abs/2203.15556">Chinchilla</a> ·
@@ -1675,6 +1729,30 @@
       };
     }
 
+    // Failure profiles: [MTBF per GPU (h, 0 = no failures), restart (min), blocking share of write (%)].
+    // Meta's value is derived from its report: 419 unexpected interruptions in 54 days on 16,384 H100s.
+    // The restart time and the other profiles are illustrative assumptions, not measurements.
+    const reliabilityProfiles = {
+      "None · failure-free": [0, 0, 100],
+      "Meta Llama 3 405B · H100 (2024)": [50677, 15, 100],
+      "Mature cluster · async checkpoints": [100000, 5, 10],
+      "New cluster · burn-in": [15000, 30, 100],
+      Custom: null,
+    };
+    // Young/Daly interval. Asynchronous saves cannot start before the previous full write finishes.
+    function optimalInterval(lambda, delta, full) {
+      if (!lambda) return 0;
+      const M = 1 / lambda;
+      const tau =
+        delta >= 2 * M
+          ? M
+          : Math.sqrt(2 * delta * M) * (1 + Math.sqrt(delta / (2 * M)) / 3 + delta / (2 * M) / 9) - delta;
+      return Math.max(tau, full, 1 / 3600);
+    }
+    // Expected wall time to finish w hours of uninterrupted work with Poisson failures (Daly 2006).
+    const segment = (w, lambda, restart) =>
+      lambda ? (Math.exp(lambda * restart) * Math.expm1(lambda * w)) / lambda : w;
+
     function estimate(p, count = p.count, ideal = false, reuse, nominal) {
       const net = p.mode === "network" ? networkStep(p, reuse || traffic(p), nominal) : null;
       const domains = Math.ceil(count / p.nv);
@@ -1688,10 +1766,24 @@
           ? p.rate
           : (((peak * p.mfu) / 100) * retention) / perToken;
       const compute = tokens / tps / 3600;
-      const saves = p.interval > 0 ? Math.max(0, Math.ceil(compute / p.interval - 1e-10) - 1) : 0;
       const size = p.params * p.ckpt;
-      const write = (saves * size) / p.io / 3600;
-      const hours = ((compute + write) * 100) / p.uptime;
+      // Failure rate scales with GPU count. Missing fields keep legacy failure-free results.
+      const lambda = p.mtbf > 0 ? count / p.mtbf : 0;
+      const restart = lambda ? (p.restart || 0) / 60 : 0;
+      const full = size / p.io / 3600,
+        delta = (full * (p.blocking ?? 100)) / 100;
+      const interval = p.ckptPolicy === "optimal" ? optimalInterval(lambda, delta, full) : p.interval;
+      const saves = interval > 0 ? Math.max(0, Math.ceil(compute / interval - 1e-10) - 1) : 0;
+      const write = saves * delta;
+      const active = lambda
+        ? saves * segment(interval + delta, lambda, restart) +
+          segment(compute - saves * interval, lambda, restart)
+        : compute + write;
+      const failures = lambda * active,
+        restarts = failures * restart,
+        rework = Math.max(0, active - compute - write - restarts);
+      // Below 1% goodput the run effectively never finishes; report it instead of an absurd time.
+      const hours = active <= 100 * (compute + write) ? (active * 100) / p.uptime : Infinity;
       const total = count * p.mem,
         used = p.params * (net ? 18 * net.multiplier : p.bytes * p.copies),
         buffer = (total * p.reserve) / 100;
@@ -1711,6 +1803,12 @@
         buffer,
         free,
         cost: hours * count * p.price,
+        lambda,
+        interval,
+        failures,
+        restarts,
+        rework,
+        goodput: (100 * compute) / hours,
         eff: ((tps * perToken) / peak) * 100,
         flops: perToken * tokens,
         minimum: Math.ceil(used / (p.mem * (1 - p.reserve / 100))),
@@ -1763,6 +1861,11 @@
       Custom: null,
     };
     for (const name of Object.keys(networks)) $("profile").add(new Option(name, name));
+    for (const name of Object.keys(reliabilityProfiles)) $("reliability").add(new Option(name, name));
+    function setReliability() {
+      const spec = reliabilityProfiles[$("reliability").value];
+      if (spec) [$("mtbf").value, $("restart").value, $("blocking").value] = spec;
+    }
     function setNetwork() {
       const spec = networks[$("profile").value];
       if (spec) {
@@ -1792,6 +1895,8 @@
         cpOnly: p.cp === 1,
         moeOnly: p.arch !== "moe",
         manual: net,
+        fixedCkpt: p.ckptPolicy === "optimal",
+        failOnly: !(p.mtbf > 0),
       };
       for (const [cls, hide] of Object.entries(rules))
         for (const node of document.querySelectorAll("." + cls)) node.hidden = hide;
@@ -1978,7 +2083,8 @@
         const status = row.insertCell();
         status.textContent = labels[result.fit];
         if (result.fit) status.className = result.fit === 2 ? "bad" : "warn";
-        row.insertCell().textContent = result.fit === 2 ? "—" : time(result.hours);
+        row.insertCell().textContent =
+          result.fit === 2 || !Number.isFinite(result.hours) ? "—" : time(result.hours);
       }
     }
     $("catalog").ontoggle = listModels;
@@ -2037,7 +2143,9 @@
         ? n.toExponential(2)
         : n.toLocaleString("en-US", { maximumFractionDigits: d });
     const time = (h) =>
-      h === 24
+      !Number.isFinite(h)
+        ? "∞"
+        : h === 24
         ? "1 day"
         : h >= 24
           ? fmt(h / 24, 2) + " days"
@@ -2083,6 +2191,10 @@
           : p.copies > p.count
             ? "The state multiplier cannot exceed the GPU count."
             : layoutError(p);
+      const r = error ? null : estimate(p);
+      if (r && !Number.isFinite(r.hours))
+        error =
+          "Failures arrive faster than the run can make checkpointed progress. Add checkpoints, choose the optimal policy, raise MTBF or shorten the restart time.";
       $("output").hidden = !!error;
       $("error").hidden = !error;
       put("error", error);
@@ -2094,7 +2206,6 @@
         put("topo", "");
         return;
       }
-      const r = estimate(p);
       current = { p, r };
       listModels();
       put(
@@ -2188,7 +2299,18 @@
       for (const [k, v] of [
         [r.net ? "Training incl. network" : "Active training", time(r.compute)],
         ["Checkpoint writes (" + fmt(r.saves, 0) + ")", time(r.write)],
-        ["Downtime", time(((r.compute + r.write) * (100 - p.uptime)) / p.uptime)],
+        ...(r.lambda
+          ? [
+              ["Expected interruptions", fmt(r.failures, 1) + " · every " + time(1 / r.lambda)],
+              ["Restarts", time(r.restarts)],
+              ["Lost work (rework)", time(r.rework)],
+              ["Goodput", fmt(r.goodput, 1) + "%"],
+            ]
+          : []),
+        ...(p.ckptPolicy === "optimal" && r.interval
+          ? [["Checkpoint interval (optimal)", time(r.interval)]]
+          : []),
+        ["Other downtime", time((r.hours * (100 - p.uptime)) / 100)],
         ["Checkpoint size", gb(r.size)],
         ["Training FLOPs", r.flops.toExponential(2)],
         ["GPU cost", usd(r.cost)],
@@ -2216,7 +2338,8 @@
         series = [...nums]
           .filter((n) => n >= p.copies && n <= 1000000)
           .sort((a, b) => a - b)
-          .map((n) => ({ n, a: estimate(p, n), b: estimate(p, n, true) }));
+          .map((n) => ({ n, a: estimate(p, n), b: estimate(p, n, true) }))
+          .filter((s) => Number.isFinite(s.a.hours));
         $("points").replaceChildren();
         for (const s of series) {
           const tr = $("points").insertRow();
@@ -2425,6 +2548,8 @@
         $("rate").value = "";
       }
       if (e.target.id === "profile") setNetwork();
+      if (e.target.id === "reliability") setReliability();
+      if (["mtbf", "restart", "blocking"].includes(e.target.id)) $("reliability").value = "Custom";
       if (["speed", "planes"].includes(e.target.id)) $("profile").value = "Custom";
       if (e.target.id === "planes") $("live").value = $("planes").value;
       if (["gpu", "dtype", "count", "nv", "params", "active", "peak"].includes(e.target.id))
@@ -2452,7 +2577,7 @@
       }
       const link = document.createElement("a");
       link.href = URL.createObjectURL(
-        new Blob([JSON.stringify({ version: 2, ...current }, null, 2)], { type: "application/json" }),
+        new Blob([JSON.stringify({ version: 3, ...current }, null, 2)], { type: "application/json" }),
       );
       link.download = "trainscope-" + current.p.count + "gpu-" + current.p.params + "B.json";
       link.click();
@@ -2470,10 +2595,19 @@
           for (const field of fields)
             if (field.closest("#fabric,#parallel")) p[field.id] = defaults[field.id];
         }
+        // Exports before v3 have no failure model: load them failure-free with a fixed interval.
+        if (p && version < 3)
+          Object.assign(p, {
+            reliability: "None · failure-free",
+            mtbf: 0,
+            restart: 0,
+            blocking: 100,
+            ckptPolicy: "fixed",
+          });
         // Early v1 exports used the Polish display label as the custom profile ID.
         if (p?.gpu === "Własny GPU") p.gpu = "Custom GPU";
         if (
-          ![1, 2].includes(version) ||
+          ![1, 2, 3].includes(version) ||
           (version === 1 && p.mode === "network") ||
           typeof p.gpu !== "string" ||
           typeof p.dtype !== "string" ||

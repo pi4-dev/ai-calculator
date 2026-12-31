@@ -259,3 +259,50 @@ test("expert gradient sync sends only the local 1/EP expert shard", () => {
   assert.ok(experts(8).bytes < experts(4).bytes && experts(4).bytes < experts(2).bytes);
   assert.ok(advanced({ ...m, ep: 2 }).net.volume < advanced({ ...m, ep: 1 }).net.volume);
 });
+
+const { reliabilityProfiles, optimalInterval } = runInNewContext(
+  script.split("// UI")[0] + "\n({reliabilityProfiles, optimalInterval})",
+);
+const failing = (name, changes = {}) => {
+  const [mtbf, restart, blocking] = reliabilityProfiles[name] ?? [0, 0, 100];
+  return calc({ mtbf, restart, blocking, ckptPolicy: "optimal", interval: 0, ...changes });
+};
+test("failure-free profile reproduces legacy results", () => {
+  for (const changes of [{}, { interval: 24, uptime: 90 }, { ...network }]) {
+    const legacy = calc(changes);
+    const r = calc({ ...changes, mtbf: 0, restart: 30, blocking: 100, ckptPolicy: "fixed" });
+    close(r.hours, legacy.hours);
+    assert.equal(r.failures, 0);
+  }
+});
+test("Meta profile reproduces one interruption every ~3.1 hours on 16,384 GPUs", () => {
+  const r = failing("Meta Llama 3 405B · H100 (2024)", { count: 16384 });
+  close(1 / r.lambda, 50677 / 16384);
+  assert.ok(r.goodput > 0 && r.goodput < 100);
+  close(r.compute + r.write + r.restarts + r.rework, r.hours);
+});
+test("goodput falls with GPU count and rises with MTBF", () => {
+  const g = (count, mtbf) => failing("Custom", { count, mtbf, restart: 15 }).goodput;
+  assert.ok(g(512, 50000) > g(4096, 50000) && g(4096, 50000) > g(32768, 50000));
+  assert.ok(g(4096, 100000) > g(4096, 50000));
+});
+test("Young/Daly interval minimizes expected wall time", () => {
+  const p = { mtbf: 50000, restart: 15, blocking: 100, count: 4096, uptime: 100 };
+  const opt = failing("Custom", p);
+  assert.ok(opt.interval > 0);
+  for (const k of [0.5, 0.8, 1.25, 2]) {
+    const r = calc({ ...p, ckptPolicy: "fixed", interval: opt.interval * k });
+    assert.ok(r.hours >= opt.hours * (1 - 1e-4), k + ": " + r.hours + " < " + opt.hours);
+  }
+});
+test("asynchronous saves are limited by full write time and fixed small rates approach legacy", () => {
+  const full = (70 * 14) / 100 / 3600;
+  close(optimalInterval(1e-3, 0, full), full);
+  const r = calc({ mtbf: 1e12, restart: 15, blocking: 100, ckptPolicy: "fixed", interval: 24 });
+  assert.ok(Math.abs(r.hours / calc({ interval: 24 }).hours - 1) < 1e-6);
+});
+test("runs without checkpoints diverge when failures are frequent", () => {
+  const r = calc({ mtbf: 5000, restart: 10, blocking: 100, ckptPolicy: "fixed", interval: 0, count: 16384 });
+  assert.equal(r.hours, Infinity);
+  assert.ok(Number.isFinite(calc({ mtbf: 5000, restart: 10, ckptPolicy: "optimal", count: 16384 }).hours));
+});
